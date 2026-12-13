@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mini Paint</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+<style type="text/tailwindcss">
+.btn{@apply inline-flex items-center justify-center gap-1 rounded-lg border border-slate-600 bg-slate-700 px-3 py-2 hover:border-teal-400 disabled:opacity-40;}
+.item{@apply flex items-center gap-2 rounded-md px-3 py-2 text-left hover:bg-slate-700 disabled:opacity-40;}
+.tool{@apply flex h-14 w-14 flex-none flex-col items-center justify-center gap-1 rounded-xl text-[11px] hover:bg-slate-700 disabled:opacity-30;}
+.tool.on{@apply bg-teal-500 text-slate-950;}
+.layer{@apply mb-2 flex items-center gap-1 rounded-lg border border-slate-600 p-1;}
+.layer.on{@apply border-teal-400 bg-teal-900/50;}
+.menu{@apply absolute left-0 top-11 grid min-w-[220px] rounded-xl border border-slate-600 bg-slate-800 p-1 shadow-xl;}
+</style>
+<style>
+html,body{height:100%;overflow:hidden}
+body{display:grid;grid-template:"h h h" 52px "t s p" 1fr "f f f" 38px/72px 1fr 280px;height:100dvh}
+summary{list-style:none;cursor:pointer}
+#stage{grid-area:s;position:relative;overflow:hidden;touch-action:none;cursor:crosshair;min-width:0;min-height:0}
+#view{position:absolute;left:0;top:0;transform-origin:0 0;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/16px 16px}
+#view canvas{position:absolute;left:0;top:0;image-rendering:pixelated}
+#grid{position:absolute;inset:0;pointer-events:none}
+#toast{opacity:0;transition:opacity .2s}#toast.show{opacity:1}
+#panelBtn{display:none}
+@media(max-width:760px){
+body{grid-template:"h" 52px "s" 1fr "t" 68px "f" 38px/100%}
+#tools{flex-direction:row;justify-content:flex-start}
+#panelBtn{display:inline-flex}
+#panel{position:fixed;right:0;top:52px;bottom:106px;width:min(300px,90vw);transform:translateX(101%);transition:transform .2s;z-index:4}
+#panel.open{transform:none}
+}
+</style>
+</head>
+<body class="bg-slate-900 text-sm text-slate-100">
+<header style="grid-area:h" class="relative z-10 flex items-center gap-1 border-b border-slate-700 bg-slate-800 px-2">
+<b class="mr-2 whitespace-nowrap text-base"><i class="fa-solid fa-palette mr-1 text-teal-400"></i><span class="hidden sm:inline">Mini Paint</span></b>
+<details><summary class="rounded-lg px-2 py-2 hover:bg-slate-700"><i class="fa-solid fa-folder md:mr-1"></i><span class="hidden md:inline">File</span></summary><div class="menu"><button class="item" data-new="800x600" title="Canvas baru 800×600"><i class="fa-solid fa-file w-4"></i> <span>Canvas baru 800×600</span></button><button class="item" data-new="64x64" title="Pixel art 64×64"><i class="fa-solid fa-table-cells w-4"></i> <span>Pixel art 64×64</span></button><button class="item" data-new="32x32" title="Pixel art 32×32"><i class="fa-solid fa-table-cells-large w-4"></i> <span>Pixel art 32×32</span></button><button class="item" data-a="import" title="Impor gambar"><i class="fa-solid fa-image w-4"></i> <span>Impor gambar</span></button><button class="item" data-a="export" title="Download PNG"><i class="fa-solid fa-download w-4"></i> <span>Download PNG</span></button></div></details><details><summary class="rounded-lg px-2 py-2 hover:bg-slate-700"><i class="fa-solid fa-pen-to-square md:mr-1"></i><span class="hidden md:inline">Edit</span></summary><div class="menu"><button class="item" data-a="undo" title="Undo (Ctrl+Z)"><i class="fa-solid fa-rotate-left w-4"></i> <span>Undo (Ctrl+Z)</span></button><button class="item" data-a="redo" title="Redo (Ctrl+Y)"><i class="fa-solid fa-rotate-right w-4"></i> <span>Redo (Ctrl+Y)</span></button><button class="item" data-a="clear" title="Clear Canvas"><i class="fa-solid fa-trash-can w-4"></i> <span>Clear Canvas</span></button></div></details><details><summary class="rounded-lg px-2 py-2 hover:bg-slate-700"><i class="fa-solid fa-eye md:mr-1"></i><span class="hidden md:inline">View</span></summary><div class="menu"><button class="item" data-a="zin" title="Zoom In (+)"><i class="fa-solid fa-magnifying-glass-plus w-4"></i> <span>Zoom In (+)</span></button><button class="item" data-a="zout" title="Zoom Out (−)"><i class="fa-solid fa-magnifying-glass-minus w-4"></i> <span>Zoom Out (−)</span></button><button class="item" data-a="zreset" title="Zoom 100% (0)"><i class="fa-solid fa-expand w-4"></i> <span>Zoom 100% (0)</span></button><button class="item" data-a="fit" title="Pas ke layar"><i class="fa-solid fa-maximize w-4"></i> <span>Pas ke layar</span></button><button class="item" data-a="grid" title="Grid on/off (G)"><i class="fa-solid fa-border-all w-4"></i> <span>Grid on/off (G)</span></button><button class="item" data-a="snap" title="Snap on/off"><i class="fa-solid fa-magnet w-4"></i> <span>Snap on/off</span></button></div></details><details><summary class="rounded-lg px-2 py-2 hover:bg-slate-700"><i class="fa-solid fa-file-export md:mr-1"></i><span class="hidden md:inline">Export</span></summary><div class="menu"><button class="item" data-a="export" title="Download PNG"><i class="fa-solid fa-download w-4"></i> <span>Download PNG</span></button></div></details>
+<button class="btn ml-auto !bg-teal-500 !text-slate-950" data-a="export" title="Download PNG"><i class="fa-solid fa-download"></i><span class="hidden sm:inline">PNG</span></button>
+<button id="panelBtn" class="btn" data-a="panel" title="Panel warna dan layer"><i class="fa-solid fa-layer-group"></i></button>
+</header>
+<nav id="tools" style="grid-area:t" class="flex flex-col items-center gap-1 overflow-auto bg-slate-800 p-1"><button class="tool" data-tool="pencil" title="Pencil (P)"><i class="fa-solid fa-pencil text-lg"></i><span>Pencil</span></button><button class="tool" data-tool="brush" title="Brush (B)"><i class="fa-solid fa-paintbrush text-lg"></i><span>Brush</span></button><button class="tool" data-tool="pixel" title="Pixel (X)"><i class="fa-solid fa-square text-lg"></i><span>Pixel</span></button><button class="tool" data-tool="eraser" title="Hapus (E)"><i class="fa-solid fa-eraser text-lg"></i><span>Hapus</span></button><button class="tool" data-tool="picker" title="Pipet (I)"><i class="fa-solid fa-eye-dropper text-lg"></i><span>Pipet</span></button><button class="tool" data-tool="pan" title="Geser (H)"><i class="fa-solid fa-hand text-lg"></i><span>Geser</span></button><button class="tool" data-a="undo" title="Undo"><i class="fa-solid fa-rotate-left text-lg"></i><span>Undo</span></button><button class="tool" data-a="redo" title="Redo"><i class="fa-solid fa-rotate-right text-lg"></i><span>Redo</span></button></nav>
+<main id="stage"><div id="view"></div><canvas id="grid"></canvas></main>
+<aside id="panel" style="grid-area:p" class="space-y-3 overflow-auto border-l border-slate-700 bg-slate-800 p-3">
+<section class="rounded-xl bg-slate-900/60 p-3 space-y-3"><h2 class="font-semibold"><i class="fa-solid fa-droplet mr-2 text-teal-400"></i>Warna dan brush</h2><label class="flex items-center justify-between gap-2">Warna<input type="color" id="color" value="#1f6feb" class="h-9 w-16 bg-transparent"></label><div id="swatches" class="flex flex-wrap gap-2"></div><label class="flex items-center justify-between gap-2">Ukuran<input type="range" id="size" min="1" max="100" value="8" class="min-w-0 flex-1 accent-teal-400"><span id="sizeOut" class="w-7 text-right">8</span></label></section><section class="rounded-xl bg-slate-900/60 p-3 space-y-3"><h2 class="font-semibold"><i class="fa-solid fa-table-cells mr-2 text-teal-400"></i>Pixel art</h2><label class="flex items-center justify-between gap-2">Tampilkan grid<input type="checkbox" id="gridOn" class="h-5 w-5 accent-teal-400"></label><label class="flex items-center justify-between gap-2">Snap to Grid<input type="checkbox" id="snap" class="h-5 w-5 accent-teal-400"></label><label class="flex items-center justify-between gap-2">Ukuran grid (px)<input type="number" id="cell" min="1" max="128" value="16" class="w-20 rounded-lg bg-slate-700 p-1"></label></section><section class="rounded-xl bg-slate-900/60 p-3 space-y-3"><h2 class="font-semibold"><i class="fa-solid fa-layer-group mr-2 text-teal-400"></i>Layers</h2><div class="grid grid-cols-4 gap-1"><button class="btn flex-col text-xs" data-a="add" title="Tambah"><i class="fa-solid fa-plus"></i>Tambah</button><button class="btn flex-col text-xs" data-a="del" title="Hapus"><i class="fa-solid fa-trash"></i>Hapus</button><button class="btn flex-col text-xs" data-a="up" title="Naik"><i class="fa-solid fa-arrow-up"></i>Naik</button><button class="btn flex-col text-xs" data-a="down" title="Turun"><i class="fa-solid fa-arrow-down"></i>Turun</button></div><div id="layers"></div></section>
+</aside>
+<footer style="grid-area:f" class="flex items-center gap-3 overflow-auto whitespace-nowrap border-t border-slate-700 bg-slate-800 px-2 text-xs text-slate-400">
+<span id="hint" class="text-teal-300"></span><span id="dim"></span><span id="pos"></span><span class="ml-auto"></span>
+<button class="btn !py-1 text-slate-100" data-a="zout" title="Zoom out"><i class="fa-solid fa-minus"></i></button><span id="zoom"></span>
+<button class="btn !py-1 text-slate-100" data-a="zin" title="Zoom in"><i class="fa-solid fa-plus"></i></button>
+<button class="btn !py-1 text-slate-100" data-a="fit" title="Pas ke layar"><i class="fa-solid fa-maximize"></i></button>
+</footer>
+<input type="file" id="file" accept="image/*" hidden>
+<div id="toast" role="status" class="pointer-events-none fixed bottom-28 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-black/90 px-4 py-2"></div>
+<script>if(!window.jQuery||!window.tailwind)document.body.textContent='Gagal memuat library. Sambungkan internet lalu muat ulang halaman.';</script>
+<script>
+'use strict';
+const el = s => document.querySelector(s);
+const stage = el('#stage'), view = el('#view'), grid = el('#grid');
+let W = 800, H = 600, layers = [], active = null, tool = 'pencil', uid = 0;
+
+function toast(msg) {
+  const t = el('#toast');
+  t.textContent = msg; t.className = 'show';
+  clearTimeout(toast.id); toast.id = setTimeout(() => t.className = '', 2500);
+}
+function makeCanvas(w = W, h = H) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Canvas tidak tersedia');
+  return c;
+}
+
+/* Riwayat: tiap entri punya undo/redo dan ukuran memori; dibatasi jumlah dan byte */
+const History = {
+  past: [], future: [], max: 40, maxBytes: 80e6,
+  push(undo, redo, bytes = 0) {
+    this.past.push({ undo, redo, bytes });
+    this.future = [];
+    let total = this.past.reduce((a, e) => a + e.bytes, 0);
+    while (this.past.length > 1 && (this.past.length > this.max || total > this.maxBytes)) total -= this.past.shift().bytes;
+    this.sync();
+  },
+  step(from, to, key) {
+    if (Draw.stroke) return;
+    const e = from.pop();
+    if (!e) return;
+    e[key](); to.push(e); this.sync();
+  },
+  undo() { this.step(this.past, this.future, 'undo'); },
+  redo() { this.step(this.future, this.past, 'redo'); },
+  sync() {
+    $('[data-a=undo]').prop('disabled', !this.past.length);
+    $('[data-a=redo]').prop('disabled', !this.future.length);
+  }
+};
+
+/* Layer: setiap layer punya canvas sendiri */
+const Layers = {
+  create(name) { const id = ++uid; return { name: name || 'Layer ' + id, visible: true, canvas: makeCanvas() }; },
+  snapshot() { return { W, H, active, list: layers.map(l => ({ l, name: l.name, visible: l.visible })) }; },
+  restore(s) {
+    const resized = W !== s.W || H !== s.H;
+    W = s.W; H = s.H; active = s.active;
+    layers = s.list.map(i => Object.assign(i.l, { name: i.name, visible: i.visible }));
+    this.render();
+    if (resized) Viewport.fit();
+  },
+  /* Jalankan perubahan struktur dan catat ke riwayat */
+  change(fn, bytes = 0) {
+    if (Draw.stroke) return;
+    const a = this.snapshot(); fn(); const b = this.snapshot();
+    this.render();
+    History.push(() => this.restore(a), () => this.restore(b), bytes);
+  },
+  add(layer = this.create()) {
+    if (layers.length >= 20) return toast('Maksimal 20 layer');
+    this.change(() => { layers.splice(layers.indexOf(active) + 1, 0, layer); active = layer; }, W * H * 4);
+  },
+  remove() {
+    if (layers.length < 2) return toast('Minimal harus ada 1 layer');
+    this.change(() => { const i = layers.indexOf(active); layers.splice(i, 1); active = layers[Math.max(0, i - 1)]; }, W * H * 4);
+  },
+  move(dir) {
+    const i = layers.indexOf(active), j = i + dir;
+    if (j < 0 || j >= layers.length) return;
+    this.change(() => [layers[i], layers[j]] = [layers[j], layers[i]]);
+  },
+  render() {
+    view.style.width = W + 'px'; view.style.height = H + 'px';
+    view.replaceChildren(...layers.map(l => { l.canvas.style.display = l.visible ? '' : 'none'; return l.canvas; }));
+    const $list = $('#layers').empty();
+    [...layers].reverse().forEach(l => {
+      const $row = $('<div class="layer">').toggleClass('on', l === active);
+      const $eye = $('<button class="h-8 w-8">').attr('title', l.visible ? 'Sembunyikan' : 'Tampilkan')
+        .html(`<i class="fa-solid ${l.visible ? 'fa-eye' : 'fa-eye-slash text-slate-500'}"></i>`)
+        .on('click', e => { e.stopPropagation(); this.change(() => l.visible = !l.visible); });
+      const $name = $('<input class="min-w-0 flex-1 rounded bg-transparent p-1" title="Ketik untuk ganti nama">').val(l.name)
+        .on('change', () => { const v = $name.val().trim(); if (v) this.change(() => l.name = v); else $name.val(l.name); });
+      const select = () => {
+        if (Draw.stroke) return;
+        active = l;
+        $list.children().removeClass('on'); $row.addClass('on');
+      };
+      $name.on('focus', select); $row.on('click', select);
+      $list.append($row.append($eye, $name, '<i class="fa-solid fa-pen mr-2 text-xs text-slate-500"></i>'));
+    });
+    el('#dim').textContent = `Canvas ${W} × ${H}`;
+  }
+};
+
+/* Zoom dan pan hanya mengubah tampilan CSS, bukan resolusi gambar */
+const Viewport = {
+  s: 1, x: 0, y: 0,
+  apply() {
+    view.style.transform = `translate(${this.x}px,${this.y}px) scale(${this.s})`;
+    el('#zoom').textContent = Math.round(this.s * 100) + '%';
+    this.drawGrid();
+  },
+  zoom(f, cx = stage.clientWidth / 2, cy = stage.clientHeight / 2) {
+    const n = Math.min(40, Math.max(.05, this.s * f)), k = n / this.s;
+    this.x = cx - (cx - this.x) * k; this.y = cy - (cy - this.y) * k; this.s = n;
+    this.apply();
+  },
+  center(s) {
+    this.s = s;
+    this.x = (stage.clientWidth - W * s) / 2; this.y = (stage.clientHeight - H * s) / 2;
+    this.apply();
+  },
+  fit() { this.center(Math.max(.05, Math.min(40, (stage.clientWidth - 24) / W, (stage.clientHeight - 24) / H))); },
+  /* Grid digambar di overlay terpisah sehingga tidak pernah ikut diekspor */
+  drawGrid() {
+    const w = stage.clientWidth, h = stage.clientHeight, d = devicePixelRatio || 1;
+    grid.width = w * d; grid.height = h * d; grid.style.width = w + 'px'; grid.style.height = h + 'px';
+    const g = grid.getContext('2d'), c = cellSize(), step = c * this.s;
+    if (!el('#gridOn').checked || step < 3) return;
+    g.scale(d, d); g.beginPath();
+    for (let i = 0; i <= W; i += c) { const x = this.x + i * this.s; g.moveTo(x, this.y); g.lineTo(x, this.y + H * this.s); }
+    for (let i = 0; i <= H; i += c) { const y = this.y + i * this.s; g.moveTo(this.x, y); g.lineTo(this.x + W * this.s, y); }
+    g.strokeStyle = '#0007'; g.lineWidth = 1; g.stroke();
+  }
+};
+const cellSize = () => Math.min(128, Math.max(1, parseInt(el('#cell').value) || 16));
+
+/* Alat menggambar dan pencatatan operasi per goresan */
+const Draw = {
+  stroke: null,
+  start(p) {
+    if (!active.visible) return toast('Layer aktif tersembunyi. Tampilkan dulu.');
+    const before = makeCanvas();
+    before.getContext('2d').drawImage(active.canvas, 0, 0);
+    this.stroke = { layer: active, before, last: p, x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    this.segment(p, p);
+  },
+  move(p) {
+    const s = this.stroke;
+    this.segment(s.last, p); s.last = p;
+    s.x0 = Math.min(s.x0, p.x); s.y0 = Math.min(s.y0, p.y);
+    s.x1 = Math.max(s.x1, p.x); s.y1 = Math.max(s.y1, p.y);
+  },
+  segment(a, b) {
+    const g = this.stroke.layer.canvas.getContext('2d'), size = +el('#size').value, color = el('#color').value;
+    const snap = el('#snap').checked, c = cellSize(), erase = tool === 'eraser';
+    g.save();
+    g.globalCompositeOperation = erase ? 'destination-out' : 'source-over';
+    g.fillStyle = g.strokeStyle = color;
+    if (tool === 'pixel' || (erase && snap)) {
+      // Kotak tajam: satu sel grid jika snap aktif, atau size×size piksel
+      const unit = snap ? c : 1, n = snap ? c : size;
+      const ax = Math.floor(a.x / unit), ay = Math.floor(a.y / unit), bx = Math.floor(b.x / unit), by = Math.floor(b.y / unit);
+      const steps = Math.max(Math.abs(bx - ax), Math.abs(by - ay), 1);
+      for (let i = 0; i <= steps; i++) {
+        let x = Math.round(ax + (bx - ax) * i / steps) * unit, y = Math.round(ay + (by - ay) * i / steps) * unit;
+        if (!snap) { x -= Math.floor(n / 2); y -= Math.floor(n / 2); }
+        g.fillRect(x, y, n, n);
+      }
+    } else {
+      if (snap) {
+        const q = v => Math.floor(v / c) * c + c / 2;
+        a = { x: q(a.x), y: q(a.y) }; b = { x: q(b.x), y: q(b.y) };
+      }
+      if (tool === 'brush') {
+        const r = Math.max(1, size / 2), rgb = [1, 3, 5].map(i => parseInt(color.substr(i, 2), 16));
+        const dist = Math.hypot(b.x - a.x, b.y - a.y), steps = Math.max(1, Math.ceil(dist / Math.max(1, r / 3)));
+        for (let i = dist ? 1 : 0; i <= (dist ? steps : 0); i++) {
+          const x = a.x + (b.x - a.x) * i / steps, y = a.y + (b.y - a.y) * i / steps;
+          const grad = g.createRadialGradient(x, y, 0, x, y, r);
+          grad.addColorStop(0, `rgba(${rgb},.55)`); grad.addColorStop(1, `rgba(${rgb},0)`);
+          g.fillStyle = grad; g.fillRect(x - r, y - r, r * 2, r * 2);
+        }
+      } else {
+        g.lineWidth = size; g.lineCap = g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x + .01, b.y); g.stroke();
+      }
+    }
+    g.restore();
+  },
+  end() {
+    const s = this.stroke;
+    if (!s) return;
+    this.stroke = null;
+    // Hanya simpan area yang berubah agar hemat RAM
+    const pad = Math.max(+el('#size').value, cellSize()) + 2;
+    const x = Math.max(0, Math.floor(s.x0 - pad)), y = Math.max(0, Math.floor(s.y0 - pad));
+    const w = Math.min(W, Math.ceil(s.x1 + pad)) - x, h = Math.min(H, Math.ceil(s.y1 + pad)) - y;
+    if (w <= 0 || h <= 0) return;
+    recordPixels(s.layer, s.before.getContext('2d').getImageData(x, y, w, h), x, y);
+  },
+  cancel() {
+    const s = this.stroke;
+    if (!s) return;
+    const g = s.layer.canvas.getContext('2d');
+    g.clearRect(0, 0, W, H); g.drawImage(s.before, 0, 0);
+    this.stroke = null;
+  }
+};
+function recordPixels(layer, before, x, y) {
+  const g = layer.canvas.getContext('2d'), after = g.getImageData(x, y, before.width, before.height);
+  History.push(() => g.putImageData(before, x, y), () => g.putImageData(after, x, y), before.data.length * 2);
+}
+function clearAll() {
+  if (Draw.stroke) return;
+  const items = layers.map(l => { const g = l.canvas.getContext('2d'); return { g, data: g.getImageData(0, 0, W, H) }; });
+  const wipe = () => items.forEach(i => i.g.clearRect(0, 0, i.g.canvas.width, i.g.canvas.height));
+  wipe();
+  History.push(() => items.forEach(i => i.g.putImageData(i.data, 0, 0)), wipe, W * H * 4 * items.length);
+  toast('Canvas dibersihkan. Bisa di-undo.');
+}
+
+/* Gabungkan layer yang terlihat (transparansi tetap) */
+function composite() {
+  const c = makeCanvas(), g = c.getContext('2d');
+  layers.filter(l => l.visible).forEach(l => g.drawImage(l.canvas, 0, 0));
+  return c;
+}
+function exportPNG() {
+  try {
+    composite().toBlob(blob => {
+      if (!blob) return toast('Gagal membuat PNG');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = 'mini-paint.png';
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }, 'image/png');
+  } catch (e) { toast('Export gagal: ' + e.message); }
+}
+function importImage(file) {
+  if (!file) return;
+  if (!file.type.startsWith('image/')) return toast('File bukan gambar');
+  if (file.size > 25e6) return toast('Ukuran file maksimal 25 MB');
+  const img = new Image(), url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    try {
+      const k = Math.min(1, W / img.width, H / img.height), w = Math.max(1, Math.round(img.width * k)), h = Math.max(1, Math.round(img.height * k));
+      const layer = Layers.create(file.name.slice(0, 30));
+      layer.canvas.getContext('2d').drawImage(img, Math.floor((W - w) / 2), Math.floor((H - h) / 2), w, h);
+      Layers.add(layer);
+    } catch (e) { toast('Impor gagal: ' + e.message); }
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('Gambar rusak atau formatnya tidak didukung'); };
+  img.src = url;
+}
+function newDoc(w, h) {
+  Layers.change(() => { W = w; H = h; uid = 0; active = Layers.create(); layers = [active]; }, w * h * 4);
+  const pixel = w <= 64;
+  el('#gridOn').checked = el('#snap').checked = pixel;
+  if (pixel) { el('#cell').value = 1; setTool('pixel'); setSize(1); }
+  Viewport.fit();
+}
+const HINTS = { pencil: 'Seret untuk menggambar', brush: 'Seret untuk sapuan lembut', pixel: 'Ketuk atau seret untuk mengisi piksel', eraser: 'Seret untuk menghapus', picker: 'Ketuk gambar untuk mengambil warna', pan: 'Seret untuk menggeser canvas' };
+function setTool(t) {
+  tool = t;
+  $('[data-tool]').removeClass('on').filter(`[data-tool=${t}]`).addClass('on');
+  $('#hint').text(HINTS[t]);
+}
+function setSize(n) { el('#size').value = n; el('#sizeOut').textContent = el('#size').value; }
+function toggle(id) { el(id).checked = !el(id).checked; Viewport.drawGrid(); toast(el(id).parentElement.textContent.trim() + (el(id).checked ? ': aktif' : ': mati')); }
+
+const actions = {
+  undo: () => History.undo(), redo: () => History.redo(), clear: clearAll, export: exportPNG,
+  import: () => el('#file').click(),
+  zin: () => Viewport.zoom(1.25), zout: () => Viewport.zoom(.8), zreset: () => Viewport.center(1), fit: () => Viewport.fit(),
+  grid: () => toggle('#gridOn'), snap: () => toggle('#snap'),
+  add: () => Layers.add(), del: () => Layers.remove(), up: () => Layers.move(1), down: () => Layers.move(-1),
+  panel: () => el('#panel').classList.toggle('open')
+};
+
+/* Pointer Events: satu jari menggambar, dua jari zoom + pan */
+const pointers = new Map();
+let panning = false, pinch = null, space = false;
+const local = e => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+const toImage = p => ({ x: (p.x - Viewport.x) / Viewport.s, y: (p.y - Viewport.y) / Viewport.s });
+const pinchState = () => {
+  const [a, b] = [...pointers.values()];
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1 };
+};
+function pickColor(p) {
+  const x = Math.floor(p.x), y = Math.floor(p.y);
+  if (x < 0 || y < 0 || x >= W || y >= H) return;
+  const d = composite().getContext('2d').getImageData(x, y, 1, 1).data;
+  if (!d[3]) return toast('Area transparan');
+  el('#color').value = '#' + [...d].slice(0, 3).map(v => v.toString(16).padStart(2, '0')).join('');
+  toast('Warna diambil: ' + el('#color').value);
+}
+stage.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  if (document.activeElement) document.activeElement.blur();
+  el('#panel').classList.remove('open');
+  stage.setPointerCapture(e.pointerId);
+  const p = local(e);
+  pointers.set(e.pointerId, p);
+  if (pointers.size === 2) { Draw.cancel(); panning = false; pinch = pinchState(); return; }
+  if (pointers.size > 2) return;
+  if (tool === 'pan' || space || e.button === 1) panning = true;
+  else if (e.button !== 0) return;
+  else if (tool === 'picker') pickColor(toImage(p));
+  else Draw.start(toImage(p));
+});
+stage.addEventListener('pointermove', e => {
+  const p = local(e), prev = pointers.get(e.pointerId), i = toImage(p);
+  el('#pos').textContent = `x ${Math.floor(i.x)}, y ${Math.floor(i.y)}`;
+  if (!prev) return;
+  pointers.set(e.pointerId, p);
+  if (pinch) {
+    if (pointers.size < 2) return;
+    const n = pinchState();
+    Viewport.x += n.x - pinch.x; Viewport.y += n.y - pinch.y;
+    Viewport.zoom(n.d / pinch.d, n.x, n.y); pinch = n;
+  } else if (panning) {
+    Viewport.x += p.x - prev.x; Viewport.y += p.y - prev.y; Viewport.apply();
+  } else if (Draw.stroke) Draw.move(i);
+});
+['pointerup', 'pointercancel'].forEach(t => stage.addEventListener(t, e => {
+  pointers.delete(e.pointerId);
+  if (!pointers.size) { Draw.end(); panning = false; pinch = null; }
+}));
+stage.addEventListener('wheel', e => { e.preventDefault(); const p = local(e); Viewport.zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15, p.x, p.y); }, { passive: false });
+
+$(document).on('click', 'button', function () {
+  const { a, tool: t, new: n } = this.dataset;
+  if (t) setTool(t);
+  if (a) actions[a]();
+  if (n) newDoc(...n.split('x').map(Number));
+  $(this).closest('details').prop('open', false);
+});
+$(document).on('pointerdown', e => $('details[open]').filter((i, d) => !d.contains(e.target)).prop('open', false));
+document.addEventListener('keydown', e => {
+  if (e.target.matches('input:not([type=range]):not([type=checkbox])')) return;
+  const k = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    if (k === 'z') { e.preventDefault(); e.shiftKey ? History.redo() : History.undo(); }
+    if (k === 'y') { e.preventDefault(); History.redo(); }
+    return;
+  }
+  if (k === ' ') { e.preventDefault(); space = true; return; }
+  const tools = { p: 'pencil', b: 'brush', x: 'pixel', e: 'eraser', i: 'picker', h: 'pan' };
+  if (tools[k]) setTool(tools[k]);
+  const acts = { '+': 'zin', '=': 'zin', '-': 'zout', '0': 'zreset', g: 'grid' };
+  if (acts[k]) actions[acts[k]]();
+});
+document.addEventListener('keyup', e => { if (e.key === ' ') space = false; });
+window.addEventListener('blur', () => space = false);
+window.addEventListener('beforeunload', e => { if (History.past.length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('error', e => toast('Terjadi kesalahan: ' + e.message));
+
+$('#size').on('input', e => setSize(e.target.value));
+$('#gridOn').on('change', () => Viewport.drawGrid());
+$('#cell').on('change', e => { e.target.value = cellSize(); Viewport.drawGrid(); });
+$('#file').on('change', e => { importImage(e.target.files[0]); e.target.value = ''; });
+['#000000', '#ffffff', '#e5484d', '#f5a524', '#f7d154', '#30a46c', '#1f6feb', '#8e4ec6', '#8b5e3c', '#8b949e'].forEach(c =>
+  $('<button class="h-7 w-7 rounded-full border border-slate-500">').css('background', c).attr('title', c)
+    .on('click', () => $('#color').val(c)).appendTo('#swatches'));
+
+active = Layers.create(); layers = [active];
+Layers.render(); setTool('pencil'); History.sync();
+new ResizeObserver(() => Viewport.apply()).observe(stage);
+window.addEventListener("load", () => setTimeout(() => Viewport.fit(), 100));
+Viewport.fit();
+</script>
+</body>
+</html>
